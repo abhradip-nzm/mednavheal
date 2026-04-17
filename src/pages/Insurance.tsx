@@ -4,7 +4,8 @@ import { useApp } from '../context/AppContext';
 import { PATIENTS } from '../data/mockData';
 
 export default function Insurance() {
-  const { claims, setClaims, showToast } = useApp();
+  const { claims, setClaims, showToast, currentRole } = useApp();
+  const canManage = currentRole === 'admin' || currentRole === 'insurance';
   const [activeTab, setActiveTab] = useState('claims');
   const [showPreAuthModal, setShowPreAuthModal] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState<any>(null);
@@ -31,7 +32,8 @@ export default function Insurance() {
           <h1 className="page-title">Insurance & Claims</h1>
           <p className="page-subtitle" style={{ marginBottom: 0 }}>Pre-authorization, claim preparation, and settlement tracking</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowPreAuthModal(true)}><Plus size={16} /> New pre-auth request</button>
+        {canManage && <button className="btn btn-primary" onClick={() => setShowPreAuthModal(true)}><Plus size={16} /> New pre-auth request</button>}
+        {!canManage && <span className="status-badge info">View only</span>}
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: '24px' }}>
@@ -86,11 +88,11 @@ export default function Insurance() {
               </div>
 
               <div className="flex gap-sm">
-                {claim.status === 'pre-auth-pending' && <button className="btn btn-primary btn-sm" onClick={() => handleUpdateClaim(claim.id, 'submitted')}>Submit pre-auth to insurer</button>}
-                {claim.status === 'submitted' && <button className="btn btn-secondary btn-sm" onClick={() => handleUpdateClaim(claim.id, 'approved')}>Mark approved</button>}
-                {claim.status === 'submitted' && <button className="btn btn-ghost btn-sm" onClick={() => handleUpdateClaim(claim.id, 'query-raised')}>Log query from insurer</button>}
-                {claim.status === 'query-raised' && <button className="btn btn-primary btn-sm" onClick={() => { showToast('Additional documents uploaded. Resubmitted.'); handleUpdateClaim(claim.id, 'submitted'); }}>Respond to query & resubmit</button>}
-                {claim.status === 'approved' && <button className="btn btn-primary btn-sm" onClick={() => handleUpdateClaim(claim.id, 'settled')}>Record settlement</button>}
+                {canManage && claim.status === 'pre-auth-pending' && <button className="btn btn-primary btn-sm" onClick={() => handleUpdateClaim(claim.id, 'submitted')}>Submit pre-auth to insurer</button>}
+                {canManage && claim.status === 'submitted' && <button className="btn btn-secondary btn-sm" onClick={() => handleUpdateClaim(claim.id, 'approved')}>Mark approved</button>}
+                {canManage && claim.status === 'submitted' && <button className="btn btn-ghost btn-sm" onClick={() => handleUpdateClaim(claim.id, 'query-raised')}>Log query from insurer</button>}
+                {canManage && claim.status === 'query-raised' && <button className="btn btn-primary btn-sm" onClick={() => { showToast('Additional documents uploaded. Resubmitted.'); handleUpdateClaim(claim.id, 'submitted'); }}>Respond to query & resubmit</button>}
+                {canManage && claim.status === 'approved' && <button className="btn btn-primary btn-sm" onClick={() => handleUpdateClaim(claim.id, 'settled')}>Record settlement</button>}
                 {claim.status === 'settled' && <span className="status-badge success"><CheckCircle size={12} /> Settled</span>}
                 <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedClaim(claim); setShowClaimDetail(true); }}><FileText size={14} /> View details</button>
               </div>

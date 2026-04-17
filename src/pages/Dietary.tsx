@@ -13,7 +13,8 @@ const MEAL_LOG = [
 const DIET_TYPES = ['Regular', 'Diabetic', 'Low-sodium', 'Liquid', 'Soft', 'High-protein', 'Low-fat', 'Renal diet', 'Custom'];
 
 export default function Dietary() {
-  const { dietaryPlans, setDietaryPlans, showToast } = useApp();
+  const { dietaryPlans, setDietaryPlans, showToast, currentRole } = useApp();
+  const canManage = currentRole === 'admin' || currentRole === 'nurse' || currentRole === 'doctor';
   const [activeTab, setActiveTab] = useState('plans');
   const [showNewPlan, setShowNewPlan] = useState(false);
   const [newPlan, setNewPlan] = useState({ patient: '', type: 'Regular', allergies: '', restrictions: '' });
@@ -25,7 +26,8 @@ export default function Dietary() {
           <h1 className="page-title">Dietary & Kitchen</h1>
           <p className="page-subtitle" style={{ marginBottom: 0 }}>Doctor dietary orders, kitchen preparation, and meal delivery tracking</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowNewPlan(true)}><Plus size={16} /> New dietary plan</button>
+        {canManage && <button className="btn btn-primary" onClick={() => setShowNewPlan(true)}><Plus size={16} /> New dietary plan</button>}
+        {!canManage && <span className="status-badge info">View only</span>}
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: '24px' }}>

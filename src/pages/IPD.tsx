@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, BedDouble, Activity, AlertTriangle, ArrowRight, CheckCircle, User } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Plus, BedDouble, Activity, AlertTriangle, CheckCircle, User, Zap, Bell } from 'lucide-react';
 import { BEDS, PATIENTS, DOCTORS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 
@@ -18,9 +18,19 @@ const SHIFT_PATIENTS = IPD_PATIENTS.map(p => ({
   pendingTasks: Math.floor(Math.random() * 3),
 }));
 
+const IPD_ROLE_TABS: Record<string, string[]> = {
+  admin:        ['patients', 'bed-map', 'nursing', 'ward-rounds', 'billing-summary'],
+  doctor:       ['patients', 'ward-rounds', 'billing-summary'],
+  nurse:        ['nursing', 'patients', 'bed-map'],
+  'front-desk': ['bed-map', 'patients', 'billing-summary'],
+  insurance:    ['patients', 'billing-summary'],
+};
+
 export default function IPD() {
-  const { showToast } = useApp();
-  const [activeTab, setActiveTab] = useState('patients');
+  const { showToast, currentRole } = useApp();
+  const allowedTabs = IPD_ROLE_TABS[currentRole] ?? ['patients', 'bed-map', 'nursing', 'ward-rounds', 'billing-summary'];
+  const initTab = currentRole === 'nurse' ? 'nursing' : currentRole === 'front-desk' ? 'bed-map' : 'patients';
+  const [activeTab, setActiveTab] = useState(initTab);
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
   const [showAdmitModal, setShowAdmitModal] = useState(false);
   const [showDischargeModal, setShowDischargeModal] = useState(false);
@@ -30,6 +40,15 @@ export default function IPD() {
   const [vitals, setVitals] = useState({ temp: '', bp: '', pulse: '', spo2: '', weight: '', notes: '' });
   const [admit, setAdmit] = useState({ patient: '', doctor: '', bed: '', reason: '', advance: '', isEmergency: false });
   const [handoverConfirmed, setHandoverConfirmed] = useState<string[]>([]);
+  const [dischargeChecklist, setDischargeChecklist] = useState<string[]>([]);
+
+  useEffect(() => {
+    // Simulate discharge pre-processing for Mohammed Irfan (target discharge in 2-3 days)
+    const steps = ['Discharge summary drafted', 'Final bill compiled (₹15,600)', 'Home medications list prepared', 'Follow-up appointment booked (Apr 20)'];
+    steps.forEach((step, i) => {
+      setTimeout(() => setDischargeChecklist(c => [...c, step]), (i + 1) * 3000);
+    });
+  }, []);
 
   const occupied = BEDS.filter(b => b.status === 'occupied').length;
   const vacant = BEDS.filter(b => b.status === 'vacant').length;
@@ -47,13 +66,52 @@ export default function IPD() {
       <div className="flex items-center justify-between" style={{ marginBottom: '24px' }}>
         <div>
           <h1 className="page-title">IPD — Inpatient department</h1>
-          <p className="page-subtitle" style={{ marginBottom: 0 }}>Admissions, bed management, nursing care, ward rounds, and discharge</p>
+          <p className="page-subtitle" style={{ marginBottom: 0 }}>
+            {currentRole === 'nurse' ? 'Nursing care — vitals, medications, and meal tracking'
+              : currentRole === 'front-desk' ? 'Bed management and patient admissions'
+              : currentRole === 'insurance' ? 'IPD admissions and billing — insurance view'
+              : currentRole === 'doctor' ? 'My admitted patients and ward rounds'
+              : 'Admissions, bed management, nursing care, ward rounds, and discharge'}
+          </p>
         </div>
         <div className="flex gap-sm">
-          <button className="btn btn-secondary" onClick={() => setShowHandoverModal(true)}>Shift handover</button>
-          <button className="btn btn-primary" onClick={() => setShowAdmitModal(true)}><Plus size={16} /> Admit patient</button>
+          {(currentRole === 'admin' || currentRole === 'nurse') && (
+            <button className="btn btn-secondary" onClick={() => setShowHandoverModal(true)}>Shift handover</button>
+          )}
+          {(currentRole === 'admin' || currentRole === 'front-desk' || currentRole === 'doctor') && (
+            <button className="btn btn-primary" onClick={() => setShowAdmitModal(true)}><Plus size={16} /> Admit patient</button>
+          )}
         </div>
       </div>
+
+      {/* Smart Discharge Pre-processing panel */}
+      {dischargeChecklist.length > 0 && (
+        <div style={{ background: '#0D1117', border: '1px solid rgba(72,187,120,0.3)', borderRadius: '12px', padding: '14px 16px', marginBottom: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+            <Zap size={14} color="#48BB78" />
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#48BB78', letterSpacing: '0.3px' }}>Smart Discharge Pre-processing — Mohammed Irfan (Rm 201)</span>
+            <span style={{ marginLeft: 'auto', fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>Target discharge in 2 days</span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {['Discharge summary drafted', 'Final bill compiled (₹15,600)', 'Home medications list prepared', 'Follow-up appointment booked (Apr 20)'].map((step, i) => {
+              const done = dischargeChecklist.includes(step);
+              return (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: done ? 'rgba(72,187,120,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${done ? 'rgba(72,187,120,0.3)' : 'rgba(255,255,255,0.08)'}`, borderRadius: '8px', padding: '5px 10px', fontSize: '12px', color: done ? '#48BB78' : 'rgba(255,255,255,0.3)', transition: 'all 0.4s', fontWeight: done ? 500 : 400 }}>
+                  {done ? <CheckCircle size={11} /> : <div style={{ width: '11px', height: '11px', borderRadius: '50%', border: '1.5px solid rgba(255,255,255,0.15)' }} />}
+                  {step}
+                </div>
+              );
+            })}
+          </div>
+          {dischargeChecklist.length === 4 && (
+            <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(72,187,120,0.1)', borderRadius: '8px', padding: '8px 10px' }}>
+              <Bell size={12} color="#48BB78" />
+              <span style={{ fontSize: '11px', color: '#48BB78', fontWeight: 600 }}>Discharge documents ready — Patient & family will be notified when doctor approves.</span>
+              <button onClick={() => showToast('Family notified: Gate pass ready for Mohammed Irfan, Rm 201')} style={{ marginLeft: 'auto', background: '#48BB7820', border: '1px solid #48BB7840', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', color: '#48BB78', cursor: 'pointer', fontWeight: 600, fontFamily: 'inherit', flexShrink: 0 }}>Notify family</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {criticalCount > 0 && (
         <div className="alert alert-danger">
@@ -81,7 +139,7 @@ export default function IPD() {
       </div>
 
       <div className="tabs">
-        {['patients', 'bed-map', 'nursing', 'ward-rounds', 'billing-summary'].map(t => (
+        {allowedTabs.map(t => (
           <button key={t} className={`tab ${activeTab === t ? 'active' : ''}`} onClick={() => setActiveTab(t)}>
             {t.replace('-', ' ').replace(/^\w/, c => c.toUpperCase())}
           </button>
@@ -107,9 +165,15 @@ export default function IPD() {
                     <td><span className={`status-badge ${p.status === 'critical' ? 'danger' : p.status === 'stable' ? 'success' : p.status === 'improving' ? 'info' : 'warning'}`}>{p.status}</span></td>
                     <td>
                       <div className="flex gap-sm">
-                        <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedPatient(p); setShowVitalsModal(true); }}>Vitals</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedPatient(p); setShowWardRoundModal(true); }}>Round</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(p); setShowDischargeModal(true); }}>Discharge</button>
+                        {(currentRole === 'admin' || currentRole === 'nurse') && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedPatient(p); setShowVitalsModal(true); }}>Vitals</button>
+                        )}
+                        {(currentRole === 'admin' || currentRole === 'doctor') && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedPatient(p); setShowWardRoundModal(true); }}>Round</button>
+                        )}
+                        {(currentRole === 'admin' || currentRole === 'doctor') && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(p); setShowDischargeModal(true); }}>Discharge</button>
+                        )}
                       </div>
                     </td>
                   </tr>

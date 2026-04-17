@@ -1,41 +1,60 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, UserCheck, AlertTriangle, Video, FlaskConical,
   Pill, Utensils, CreditCard, Shield, FileText, Bell, BarChart3,
-  Settings, Search, LogOut, ChevronDown
+  Settings, Search, LogOut, Zap,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp, CREDENTIALS } from '../context/AppContext';
 
 const NAV_ITEMS = [
-  { label: 'Dashboard', icon: LayoutDashboard, path: '/', section: 'Overview' },
-  { label: 'OPD', icon: UserCheck, path: '/opd', section: 'Clinical' },
-  { label: 'IPD', icon: Users, path: '/ipd', section: 'Clinical' },
-  { label: 'Emergency', icon: AlertTriangle, path: '/emergency', section: 'Clinical' },
-  { label: 'Teleconsultation', icon: Video, path: '/teleconsult', section: 'Clinical' },
-  { label: 'Pharmacy', icon: Pill, path: '/pharmacy', section: 'Departments' },
-  { label: 'Lab & Diagnostics', icon: FlaskConical, path: '/lab', section: 'Departments' },
-  { label: 'Dietary & Kitchen', icon: Utensils, path: '/dietary', section: 'Departments' },
-  { label: 'Billing & Finance', icon: CreditCard, path: '/billing', section: 'Finance' },
-  { label: 'Insurance & Claims', icon: Shield, path: '/insurance', section: 'Finance' },
-  { label: 'Medical Records', icon: FileText, path: '/records', section: 'Records' },
-  { label: 'Notifications', icon: Bell, path: '/notifications', section: 'System' },
-  { label: 'Analytics', icon: BarChart3, path: '/analytics', section: 'System' },
-  { label: 'Admin & Config', icon: Settings, path: '/admin', section: 'System' },
+  { label: 'Dashboard',          icon: LayoutDashboard, path: '/',             section: 'Overview' },
+  { label: 'OPD',                icon: UserCheck,       path: '/opd',          section: 'Clinical' },
+  { label: 'IPD',                icon: Users,           path: '/ipd',          section: 'Clinical' },
+  { label: 'Emergency',          icon: AlertTriangle,   path: '/emergency',    section: 'Clinical' },
+  { label: 'Teleconsultation',   icon: Video,           path: '/teleconsult',  section: 'Clinical' },
+  { label: 'Pharmacy',           icon: Pill,            path: '/pharmacy',     section: 'Departments' },
+  { label: 'Lab & Diagnostics',  icon: FlaskConical,    path: '/lab',          section: 'Departments' },
+  { label: 'Dietary & Kitchen',  icon: Utensils,        path: '/dietary',      section: 'Departments' },
+  { label: 'Billing & Finance',  icon: CreditCard,      path: '/billing',      section: 'Finance' },
+  { label: 'Insurance & Claims', icon: Shield,          path: '/insurance',    section: 'Finance' },
+  { label: 'Medical Records',    icon: FileText,        path: '/records',      section: 'Records' },
+  { label: 'Notifications',      icon: Bell,            path: '/notifications',section: 'System' },
+  { label: 'Analytics',          icon: BarChart3,       path: '/analytics',    section: 'System' },
+  { label: 'Admin & Config',     icon: Settings,        path: '/admin',        section: 'System' },
+  { label: 'Smart Features',     icon: Zap,             path: '/smart',        section: 'System' },
 ];
 
-const ROLES = ['admin', 'doctor', 'nurse', 'pharmacist', 'lab', 'front-desk', 'insurance', 'emergency', 'super-admin', 'investor'];
+// Paths accessible per role
+const ROLE_PATHS: Record<string, string[]> = {
+  admin:        ['/', '/opd', '/ipd', '/emergency', '/teleconsult', '/pharmacy', '/lab', '/dietary', '/billing', '/insurance', '/records', '/notifications', '/analytics', '/admin', '/smart'],
+  doctor:       ['/', '/opd', '/ipd', '/teleconsult', '/records', '/notifications'],
+  nurse:        ['/', '/ipd', '/dietary', '/notifications'],
+  pharmacist:   ['/', '/pharmacy', '/notifications'],
+  lab:          ['/', '/lab', '/notifications'],
+  'front-desk': ['/', '/opd', '/ipd', '/billing', '/notifications'],
+  insurance:    ['/', '/insurance', '/billing', '/notifications'],
+  emergency:    ['/', '/emergency', '/notifications'],
+  'super-admin':['/', '/analytics', '/admin', '/notifications'],
+  investor:     ['/', '/analytics', '/notifications'],
+};
 
 export default function Layout({ children }: { children?: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { notifications, currentRole, setCurrentRole, toast } = useApp();
-  const [showRoleMenu, setShowRoleMenu] = useState(false);
+  const { notifications, currentRole, logout, toast } = useApp();
   const unread = notifications.filter(n => !n.read).length;
 
-  const sections = NAV_ITEMS.reduce<string[]>((acc, n) => acc.includes(n.section) ? acc : [...acc, n.section], []);
-
+  const cred = CREDENTIALS.find(c => c.role === currentRole);
+  const allowedPaths = ROLE_PATHS[currentRole] || ROLE_PATHS.admin;
+  const visibleNav = NAV_ITEMS.filter(n => allowedPaths.includes(n.path));
+  const sections = visibleNav.reduce<string[]>((acc, n) => acc.includes(n.section) ? acc : [...acc, n.section], []);
   const currentPage = NAV_ITEMS.find(n => n.path === location.pathname)?.label || 'Dashboard';
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   return (
     <div className="app-layout">
@@ -44,11 +63,12 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
           <h1>MedNavHeal</h1>
           <span>Hospital Management System</span>
         </div>
+
         <nav className="sidebar-nav">
           {sections.map(section => (
             <div key={section}>
               <div className="sidebar-section-label">{section}</div>
-              {NAV_ITEMS.filter(n => n.section === section).map(item => (
+              {visibleNav.filter(n => n.section === section).map(item => (
                 <div
                   key={item.path}
                   className={`sidebar-nav-item ${location.pathname === item.path ? 'active' : ''}`}
@@ -64,29 +84,26 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
             </div>
           ))}
         </nav>
+
+        {/* User info + logout */}
         <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setShowRoleMenu(!showRoleMenu)}
-              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: '8px', color: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontFamily: 'inherit' }}
-            >
-              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>
-                {currentRole.substring(0, 2).toUpperCase()}
-              </div>
-              <span style={{ flex: 1, textAlign: 'left' }}>{currentRole.replace('-', ' ')}</span>
-              <ChevronDown size={14} />
-            </button>
-            {showRoleMenu && (
-              <div style={{ position: 'absolute', bottom: '44px', left: 0, right: 0, background: '#FFFFFF', border: '1px solid var(--color-border)', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.15)', zIndex: 200 }}>
-                {ROLES.map(r => (
-                  <div key={r} onClick={() => { setCurrentRole(r); setShowRoleMenu(false); }}
-                    style={{ padding: '8px 12px', fontSize: '13px', cursor: 'pointer', color: r === currentRole ? 'var(--color-primary)' : 'var(--color-text-primary)', background: r === currentRole ? 'var(--color-primary-light)' : 'transparent', fontWeight: r === currentRole ? 500 : 400 }}>
-                    {r.replace('-', ' ').replace(/^\w/, c => c.toUpperCase())}
-                  </div>
-                ))}
-              </div>
-            )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', background: 'rgba(255,255,255,0.06)', borderRadius: '8px', marginBottom: '8px' }}>
+            <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 700, color: '#FFFFFF', flexShrink: 0 }}>
+              {(cred?.name || currentRole).substring(0, 2).toUpperCase()}
+            </div>
+            <div style={{ flex: 1, overflow: 'hidden' }}>
+              <div style={{ fontSize: '13px', fontWeight: 500, color: '#FFFFFF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cred?.name || currentRole}</div>
+              <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.5)' }}>{cred?.display || currentRole} · {cred?.dept}</div>
+            </div>
           </div>
+          <button
+            onClick={handleLogout}
+            style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', background: 'transparent', border: '1px solid rgba(255,255,255,0.15)', borderRadius: '8px', color: 'rgba(255,255,255,0.65)', cursor: 'pointer', fontSize: '13px', fontFamily: 'inherit', transition: 'all 0.15s' }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.08)'; (e.currentTarget as HTMLButtonElement).style.color = '#fff'; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.65)'; }}
+          >
+            <LogOut size={14} /> Sign out
+          </button>
         </div>
       </aside>
 
@@ -104,7 +121,7 @@ export default function Layout({ children }: { children?: React.ReactNode }) {
               <Bell size={16} />
               {unread > 0 && <span className="notification-dot" />}
             </button>
-            <div className="header-avatar">{currentRole.substring(0, 2).toUpperCase()}</div>
+            <div className="header-avatar">{(cred?.name || currentRole).substring(0, 2).toUpperCase()}</div>
           </div>
         </header>
 

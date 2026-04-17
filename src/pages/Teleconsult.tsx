@@ -4,7 +4,8 @@ import { TELECONSULTS, DOCTORS, PATIENTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 
 export default function Teleconsult() {
-  const { showToast } = useApp();
+  const { showToast, currentRole } = useApp();
+  const canBook = currentRole === 'admin' || currentRole === 'front-desk' || currentRole === 'doctor';
   const [activeTab, setActiveTab] = useState('upcoming');
   const [showBookModal, setShowBookModal] = useState(false);
   const [showConsultModal, setShowConsultModal] = useState(false);
@@ -18,7 +19,8 @@ export default function Teleconsult() {
           <h1 className="page-title">Teleconsultation</h1>
           <p className="page-subtitle" style={{ marginBottom: 0 }}>Domestic & international video consultations</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowBookModal(true)}><Plus size={16} /> Book teleconsult</button>
+        {canBook && <button className="btn btn-primary" onClick={() => setShowBookModal(true)}><Plus size={16} /> Book teleconsult</button>}
+        {!canBook && <span className="status-badge info">View only</span>}
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: '24px' }}>

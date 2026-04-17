@@ -18,7 +18,8 @@ const IPD_BILLS = [
 ];
 
 export default function Billing() {
-  const { showToast } = useApp();
+  const { showToast, currentRole } = useApp();
+  const canManage = currentRole === 'admin' || currentRole === 'front-desk';
   const [activeTab, setActiveTab] = useState('transactions');
   const [search, setSearch] = useState('');
   const [showReceiptModal, setShowReceiptModal] = useState(false);
@@ -34,8 +35,9 @@ export default function Billing() {
           <p className="page-subtitle" style={{ marginBottom: 0 }}>OPD, IPD, and international patient billing management</p>
         </div>
         <div className="flex gap-sm">
-          <button className="btn btn-secondary" onClick={() => showToast('Report downloaded as PDF')}><Download size={16} /> Export report</button>
-          <button className="btn btn-primary" onClick={() => showToast('New bill created')}><Plus size={16} /> New bill</button>
+          {canManage && <button className="btn btn-secondary" onClick={() => showToast('Report downloaded as PDF')}><Download size={16} /> Export report</button>}
+          {canManage && <button className="btn btn-primary" onClick={() => showToast('New bill created')}><Plus size={16} /> New bill</button>}
+          {!canManage && <span className="status-badge info">View only — billing</span>}
         </div>
       </div>
 

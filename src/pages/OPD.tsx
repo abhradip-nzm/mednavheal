@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Search, Clock, ChevronRight, CheckCircle, SkipForward, RefreshCw, User, AlertTriangle, Printer, FileText } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Plus, Search, Clock, ChevronRight, CheckCircle, SkipForward, RefreshCw, User, AlertTriangle, Printer, FileText, Camera, Zap } from 'lucide-react';
 import { PATIENTS, DOCTORS, PRESCRIPTIONS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 
@@ -8,9 +8,19 @@ const DRUG_INTERACTIONS = [
   { a: 'Metformin', b: 'Alcohol', level: 'moderate', note: 'Lactic acidosis risk' },
 ];
 
+const ROLE_TABS: Record<string, string[]> = {
+  admin:        ['queue', 'consultation', 'patients', 'prescriptions'],
+  doctor:       ['queue', 'consultation', 'patients', 'prescriptions'],
+  'front-desk': ['queue', 'patients'],
+  nurse:        ['queue'],
+  pharmacist:   ['prescriptions'],
+};
+
 export default function OPD() {
-  const { opdQueue, setOpdQueue, showToast } = useApp();
-  const [activeTab, setActiveTab] = useState('queue');
+  const { opdQueue, setOpdQueue, showToast, currentRole } = useApp();
+  const allowedTabs = ROLE_TABS[currentRole] ?? ['queue', 'consultation', 'patients', 'prescriptions'];
+  const initTab = currentRole === 'doctor' ? 'consultation' : currentRole === 'pharmacist' ? 'prescriptions' : 'queue';
+  const [activeTab, setActiveTab] = useState(initTab);
   const [showRegModal, setShowRegModal] = useState(false);
   const [showConsultModal, setShowConsultModal] = useState(false);
   const [showQueueDisplay, setShowQueueDisplay] = useState(false);
@@ -21,6 +31,32 @@ export default function OPD() {
   const [patientSearch, setPatientSearch] = useState('');
   const [isNewPatient, setIsNewPatient] = useState(true);
   const [newPatient, setNewPatient] = useState({ name: '', phone: '', dob: '', gender: 'Male', address: '', doctor: '', hasInsurance: false, insurer: '' });
+  const [ocrPhase, setOcrPhase] = useState<'idle' | 'scanning' | 'done'>('idle');
+  const ocrTimers = useRef<NodeJS.Timeout[]>([]);
+  const [drugInventory, setDrugInventory] = useState<Record<string, { stock: number; status: string }>>({
+    paracetamol: { stock: 2840, status: 'in-stock' },
+    amoxicillin: { stock: 120, status: 'low' },
+    metformin: { stock: 0, status: 'out-of-stock' },
+    cetirizine: { stock: 654, status: 'in-stock' },
+    losartan: { stock: 88, status: 'low' },
+  });
+
+  const runOCR = () => {
+    setOcrPhase('scanning');
+    const push = (fn: () => void, ms: number) => { ocrTimers.current.push(setTimeout(fn, ms)); };
+    push(() => setNewPatient(p => ({ ...p, name: 'Priya Mehta' })), 1400);
+    push(() => setNewPatient(p => ({ ...p, dob: '1997-06-18' })), 1900);
+    push(() => setNewPatient(p => ({ ...p, gender: 'Female' })), 2300);
+    push(() => setNewPatient(p => ({ ...p, phone: '9765432109' })), 2700);
+    push(() => setNewPatient(p => ({ ...p, address: '14B Lotus Society, Andheri West, Mumbai' })), 3100);
+    push(() => setOcrPhase('done'), 3600);
+  };
+
+  const getDrugStockInfo = (drugName: string) => {
+    const key = drugName.toLowerCase().split(' ')[0];
+    return drugInventory[key] || null;
+  };
+
   const [rx, setRx] = useState({ diagnosis: '', chiefComplaint: '', notes: '', drugs: [{ name: '', dose: '', freq: '', days: '7', notes: '' }], labTests: [] as string[], referTo: '' });
   const [drugWarning, setDrugWarning] = useState('');
   const [paymentMode, setPaymentMode] = useState('UPI');
@@ -98,11 +134,20 @@ export default function OPD() {
       <div className="flex items-center justify-between" style={{ marginBottom: '24px' }}>
         <div>
           <h1 className="page-title">OPD — Outpatient department</h1>
-          <p className="page-subtitle" style={{ marginBottom: 0 }}>Token queue, consultations, prescriptions, and lab orders</p>
+          <p className="page-subtitle" style={{ marginBottom: 0 }}>
+            {currentRole === 'doctor' ? 'My consultation queue and patient management'
+              : currentRole === 'front-desk' ? 'Queue management and patient registration'
+              : currentRole === 'nurse' ? 'OPD queue — view only'
+              : 'Token queue, consultations, prescriptions, and lab orders'}
+          </p>
         </div>
         <div className="flex gap-sm">
-          <button className="btn btn-secondary" onClick={() => setShowQueueDisplay(true)}>Queue display</button>
-          <button className="btn btn-primary" onClick={() => setShowRegModal(true)}><Plus size={16} /> Register patient</button>
+          {(currentRole === 'admin' || currentRole === 'front-desk') && (
+            <button className="btn btn-secondary" onClick={() => setShowQueueDisplay(true)}>Queue display</button>
+          )}
+          {(currentRole === 'admin' || currentRole === 'front-desk' || currentRole === 'doctor') && (
+            <button className="btn btn-primary" onClick={() => setShowRegModal(true)}><Plus size={16} /> Register patient</button>
+          )}
         </div>
       </div>
 
@@ -120,8 +165,13 @@ export default function OPD() {
         ))}
       </div>
 
+      {currentRole === 'nurse' && (
+        <div className="info-strip" style={{ marginBottom: '16px' }}>
+          Nurse view — queue is read-only. Contact front desk to update token status.
+        </div>
+      )}
       <div className="tabs">
-        {['queue', 'consultation', 'patients', 'prescriptions'].map(t => (
+        {allowedTabs.map(t => (
           <button key={t} className={`tab ${activeTab === t ? 'active' : ''}`} onClick={() => setActiveTab(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
             {t === 'queue' && opdQueue.filter(x => x.status === 'waiting').length > 0 &&
@@ -311,6 +361,51 @@ export default function OPD() {
               <button className={`pill-tab ${!isNewPatient ? 'active' : ''}`} onClick={() => setIsNewPatient(false)}>Existing patient</button>
             </div>
 
+            {/* OCR scan banner */}
+            {isNewPatient && (
+              <div style={{ background: '#0D1117', borderRadius: '10px', padding: '12px 14px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {ocrPhase === 'idle' && (
+                  <>
+                    <div style={{ width: '44px', height: '32px', background: '#1A202C', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Camera size={18} color="rgba(255,255,255,0.4)" />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255,255,255,0.85)' }}>OCR ID Scan — Zero manual typing</div>
+                      <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>Scan Aadhaar / PAN / Passport · Auto-fills all fields</div>
+                    </div>
+                    <button onClick={runOCR} style={{ background: 'var(--color-primary)', border: 'none', color: 'white', padding: '7px 14px', borderRadius: '7px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontFamily: 'inherit', flexShrink: 0 }}>
+                      <Camera size={13} /> Scan ID
+                    </button>
+                  </>
+                )}
+                {ocrPhase === 'scanning' && (
+                  <>
+                    <div style={{ width: '44px', height: '32px', background: '#1A202C', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, position: 'relative', overflow: 'hidden' }}>
+                      <Camera size={18} color="#48BB78" />
+                      <div style={{ position: 'absolute', left: 0, right: 0, height: '2px', background: 'rgba(72,187,120,0.7)', animation: 'scanLine 0.8s linear infinite', top: 0 }} />
+                      <style>{`@keyframes scanLine{0%{top:0}100%{top:100%}}`}</style>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#48BB78' }}>Scanning ID card...</div>
+                      <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>OCR engine processing · Please hold card steady</div>
+                    </div>
+                    <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: '2px solid #48BB78', borderTopColor: 'transparent', animation: 'spin 0.7s linear infinite', flexShrink: 0 }} />
+                    <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+                  </>
+                )}
+                {ocrPhase === 'done' && (
+                  <>
+                    <CheckCircle size={20} color="#48BB78" style={{ flexShrink: 0 }} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#48BB78' }}>ID detected & verified via Aadhaar API</div>
+                      <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)' }}>All fields auto-filled · Zero manual entry required</div>
+                    </div>
+                    <span style={{ background: '#48BB7820', border: '1px solid #48BB7840', borderRadius: '6px', padding: '3px 9px', fontSize: '11px', color: '#48BB78', fontWeight: 600, flexShrink: 0 }}>Aadhaar ✓</span>
+                  </>
+                )}
+              </div>
+            )}
+
             {!isNewPatient ? (
               <div className="form-group">
                 <label className="form-label">Search existing patient</label>
@@ -439,9 +534,19 @@ export default function OPD() {
                 <button className="btn btn-ghost btn-sm" onClick={() => { const d = [...rx.drugs, { name: '', dose: '', freq: '', days: '7', notes: '' }]; setRx({ ...rx, drugs: d }); }}>+ Add drug</button>
               </div>
 
-              {rx.drugs.map((drug, i) => (
+              {rx.drugs.map((drug, i) => {
+                const stockInfo = drug.name.length > 2 ? getDrugStockInfo(drug.name) : null;
+                return (
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr 1fr auto', gap: '8px', marginBottom: '8px', alignItems: 'end' }}>
-                  <div><label className="form-label" style={{ fontSize: '11px' }}>Drug name</label>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label className="form-label" style={{ fontSize: '11px' }}>Drug name</label>
+                      {stockInfo && (
+                        <span style={{ fontSize: '10px', fontWeight: 600, padding: '1px 7px', borderRadius: '8px', background: stockInfo.status === 'in-stock' ? 'var(--status-success-bg)' : stockInfo.status === 'low' ? 'var(--status-warning-bg)' : 'var(--status-danger-bg)', color: stockInfo.status === 'in-stock' ? 'var(--status-success-text)' : stockInfo.status === 'low' ? 'var(--status-warning-text)' : 'var(--status-danger-text)', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          <Zap size={9} /> {stockInfo.status === 'in-stock' ? `Stock: ${stockInfo.stock}` : stockInfo.status === 'low' ? `Low: ${stockInfo.stock}` : 'Out of stock'}
+                        </span>
+                      )}
+                    </div>
                     <input className="form-input" placeholder="Generic name" value={drug.name}
                       onChange={e => { const d = [...rx.drugs]; d[i].name = e.target.value; setRx({ ...rx, drugs: d }); checkDrugInteraction(d); }} />
                   </div>
@@ -459,7 +564,8 @@ export default function OPD() {
                   </div>
                   <button className="btn btn-danger btn-sm" style={{ height: '38px', marginTop: '18px' }} onClick={() => { const d = rx.drugs.filter((_, j) => j !== i); setRx({ ...rx, drugs: d }); }}>✕</button>
                 </div>
-              ))}
+                );
+              })}
 
               {drugWarning && (
                 <div className="alert alert-warning">

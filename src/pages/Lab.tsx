@@ -16,7 +16,9 @@ const HOME_COLLECTION = [
 const LAB_TESTS_CATALOG = ['CBC', 'Lipid Profile', 'Blood Sugar Fasting', 'Blood Sugar PP', 'HbA1c', 'Serum Creatinine', 'LFT', 'TFT', 'Urine Routine', 'Urine Culture', 'ECG', 'Echo', 'Troponin I', 'CRP', 'ESR', 'Widal Test', 'Typhoid IgM', 'MRI Brain', 'X-Ray Chest', 'USG Abdomen'];
 
 export default function Lab() {
-  const { labOrders, setLabOrders, showToast } = useApp();
+  const { labOrders, setLabOrders, showToast, currentRole } = useApp();
+  const canProcess = currentRole === 'admin' || currentRole === 'lab';
+  const canOrder   = currentRole === 'admin' || currentRole === 'doctor' || currentRole === 'lab';
   const [activeTab, setActiveTab] = useState('orders');
   const [search, setSearch] = useState('');
   const [showNewOrder, setShowNewOrder] = useState(false);
@@ -41,7 +43,8 @@ export default function Lab() {
           <h1 className="page-title">Lab & Diagnostics</h1>
           <p className="page-subtitle" style={{ marginBottom: 0 }}>In-lab and home collection, sample processing, result delivery</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowNewOrder(true)}><Plus size={16} /> Create lab order</button>
+        {canOrder && <button className="btn btn-primary" onClick={() => setShowNewOrder(true)}><Plus size={16} /> Create lab order</button>}
+        {!canOrder && <span className="status-badge info">View only</span>}
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: '24px' }}>
@@ -98,8 +101,8 @@ export default function Lab() {
                       <td><span className={`status-badge ${o.status === 'completed' ? 'success' : o.status === 'sample-collected' ? 'warning' : 'info'}`}>{o.status}</span></td>
                       <td>
                         <div className="flex gap-sm">
-                          {o.status === 'pending' && <button className="btn btn-secondary btn-sm" onClick={() => handleUpdateStatus(o.id, 'sample-collected')}>Collect sample</button>}
-                          {o.status === 'sample-collected' && <button className="btn btn-primary btn-sm" onClick={() => { setSelectedOrder(o); setShowUploadResult(true); }}>Upload result</button>}
+                          {o.status === 'pending' && canProcess && <button className="btn btn-secondary btn-sm" onClick={() => handleUpdateStatus(o.id, 'sample-collected')}>Collect sample</button>}
+                          {o.status === 'sample-collected' && canProcess && <button className="btn btn-primary btn-sm" onClick={() => { setSelectedOrder(o); setShowUploadResult(true); }}>Upload result</button>}
                           {o.status === 'completed' && <button className="btn btn-ghost btn-sm" onClick={() => showToast('Result report opened')}>View result</button>}
                         </div>
                       </td>
@@ -128,6 +131,36 @@ export default function Lab() {
                 <div><strong>Slot:</strong> {hc.slot}</div>
                 <div><strong>Technician:</strong> {hc.technician}</div>
               </div>
+
+              {/* GPS tracker for in-progress */}
+              {hc.status === 'in-progress' && (
+                <div style={{ background: '#0D1117', borderRadius: '10px', padding: '12px', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.4)', fontWeight: 600, letterSpacing: '0.5px', marginBottom: '8px', textTransform: 'uppercase' }}>Live GPS — Technician location</div>
+                  {/* Stylised map */}
+                  <div style={{ height: '80px', background: 'rgba(255,255,255,0.04)', borderRadius: '6px', position: 'relative', overflow: 'hidden', marginBottom: '8px' }}>
+                    {/* Road lines */}
+                    <div style={{ position: 'absolute', top: '40%', left: 0, right: 0, height: '1px', background: 'rgba(255,255,255,0.06)' }} />
+                    <div style={{ position: 'absolute', left: '40%', top: 0, bottom: 0, width: '1px', background: 'rgba(255,255,255,0.06)' }} />
+                    {/* Destination pin */}
+                    <div style={{ position: 'absolute', right: '20%', top: '25%', width: '10px', height: '10px', borderRadius: '50%', background: '#1E5C52', border: '2px solid white' }} />
+                    {/* Technician dot (animated) */}
+                    <div style={{ position: 'absolute', left: '30%', top: '45%', width: '12px', height: '12px', borderRadius: '50%', background: '#E53E3E', border: '2px solid white', boxShadow: '0 0 8px rgba(229,62,62,0.7)', animation: 'techMove 4s linear infinite' }}>
+                      <div style={{ position: 'absolute', inset: '-6px', borderRadius: '50%', border: '2px solid rgba(229,62,62,0.3)', animation: 'ripple 1.5s linear infinite' }} />
+                    </div>
+                    {/* Dashed path */}
+                    <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.2 }}>
+                      <line x1="40%" y1="50%" x2="80%" y2="30%" stroke="#E53E3E" strokeWidth="1" strokeDasharray="4,3" />
+                    </svg>
+                    <style>{`@keyframes techMove{0%{left:20%}100%{left:68%}} @keyframes ripple{0%{transform:scale(1);opacity:1}100%{transform:scale(2.5);opacity:0}}`}</style>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+                    <div style={{ color: '#E53E3E', fontWeight: 600 }}>Rajan Verma · 2.1 km away</div>
+                    <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '11px' }}>ETA ~9 min</div>
+                  </div>
+                  <div style={{ marginTop: '4px', fontSize: '11px', color: 'rgba(255,255,255,0.35)' }}>Patient receives live location link on mobile</div>
+                </div>
+              )}
+
               <div className="flex gap-sm">
                 {hc.technician === 'Unassigned' && <button className="btn btn-primary btn-sm" onClick={() => showToast('Technician assigned based on location and availability')}>Assign technician</button>}
                 <button className="btn btn-ghost btn-sm" onClick={() => showToast('Sample collection logged. ETA sent to patient.')}>Log collection</button>

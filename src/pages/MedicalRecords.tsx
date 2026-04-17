@@ -4,7 +4,8 @@ import { PATIENTS, PRESCRIPTIONS, LAB_ORDERS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 
 export default function MedicalRecords() {
-  const { showToast } = useApp();
+  const { showToast, currentRole } = useApp();
+  const canUpload = currentRole === 'admin' || currentRole === 'doctor' || currentRole === 'lab';
   const [activeTab, setActiveTab] = useState('patients');
   const [search, setSearch] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
@@ -26,7 +27,8 @@ export default function MedicalRecords() {
           <h1 className="page-title">Medical Records</h1>
           <p className="page-subtitle" style={{ marginBottom: 0 }}>Patient health records, document management, and FHIR export</p>
         </div>
-        <button className="btn btn-secondary" onClick={() => showToast('Document upload dialog opened')}><Upload size={16} /> Upload document</button>
+        {canUpload && <button className="btn btn-secondary" onClick={() => showToast('Document upload dialog opened')}><Upload size={16} /> Upload document</button>}
+        {!canUpload && <span className="status-badge info">View only</span>}
       </div>
 
       <div className="tabs">

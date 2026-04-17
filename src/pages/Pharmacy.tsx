@@ -24,7 +24,8 @@ const INIT_INVENTORY = [
 ];
 
 export default function Pharmacy() {
-  const { inventory, setInventory, showToast } = useApp();
+  const { inventory, setInventory, showToast, currentRole } = useApp();
+  const canFulfill = currentRole === 'admin' || currentRole === 'pharmacist';
   const [activeTab, setActiveTab] = useState('orders');
   const [search, setSearch] = useState('');
   const [orders, setOrders] = useState(INIT_ORDERS);
@@ -61,11 +62,14 @@ export default function Pharmacy() {
       <div className="flex items-center justify-between" style={{ marginBottom: '24px' }}>
         <div>
           <h1 className="page-title">Pharmacy</h1>
-          <p className="page-subtitle" style={{ marginBottom: 0 }}>Order fulfillment, dispensing, and real-time inventory management</p>
+          <p className="page-subtitle" style={{ marginBottom: 0 }}>
+            {canFulfill ? 'Order fulfillment, dispensing, and real-time inventory management' : 'Pharmacy orders — read-only view'}
+          </p>
         </div>
         <div className="flex gap-sm">
-          <button className="btn btn-secondary" onClick={() => showToast('Stock-take mode opened — scan or count all items')}><RefreshCw size={16} /> Stock-take</button>
-          <button className="btn btn-primary" onClick={() => setShowAddStock(true)}><Plus size={16} /> Add stock</button>
+          {canFulfill && <button className="btn btn-secondary" onClick={() => showToast('Stock-take mode opened — scan or count all items')}><RefreshCw size={16} /> Stock-take</button>}
+          {canFulfill && <button className="btn btn-primary" onClick={() => setShowAddStock(true)}><Plus size={16} /> Add stock</button>}
+          {!canFulfill && <span className="status-badge info">View only</span>}
         </div>
       </div>
 
