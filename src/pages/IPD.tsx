@@ -50,6 +50,12 @@ export default function IPD() {
     });
   }, []);
 
+  // Doctor sees only their own admitted patients
+  const MY_DOCTOR_NAME = 'Dr. Meera Iyer';
+  const visibleIPDPatients = currentRole === 'doctor'
+    ? IPD_PATIENTS.filter(p => p.doctor === MY_DOCTOR_NAME)
+    : IPD_PATIENTS;
+
   const occupied = BEDS.filter(b => b.status === 'occupied').length;
   const vacant = BEDS.filter(b => b.status === 'vacant').length;
   const criticalCount = IPD_PATIENTS.filter(p => p.status === 'critical').length;
@@ -149,11 +155,14 @@ export default function IPD() {
       {/* PATIENTS TAB */}
       {activeTab === 'patients' && (
         <div className="card">
+          {currentRole === 'doctor' && (
+            <div className="info-strip" style={{ marginBottom: '12px' }}>Showing your admitted patients only ({visibleIPDPatients.length} patient{visibleIPDPatients.length !== 1 ? 's' : ''}).</div>
+          )}
           <div className="table-wrap">
             <table>
               <thead><tr><th>Patient</th><th>Doctor</th><th>Ward / Room</th><th>Wristband</th><th>Admitted</th><th>Diagnosis</th><th>Running bill</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
-                {IPD_PATIENTS.map(p => (
+                {visibleIPDPatients.map(p => (
                   <tr key={p.id} className={p.status === 'critical' ? 'selected' : ''}>
                     <td><div style={{ fontWeight: 500 }}>{p.patient}</div><div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{p.insurance ? p.insurer : 'Self-pay'}</div></td>
                     <td style={{ color: 'var(--color-text-secondary)', fontSize: '13px' }}>{p.doctor}</td>
@@ -287,8 +296,10 @@ export default function IPD() {
       {activeTab === 'ward-rounds' && (
         <div>
           <div className="flex items-center justify-between" style={{ marginBottom: '16px' }}>
-            <span className="section-title" style={{ marginBottom: 0 }}>Today's ward rounds</span>
-            <button className="btn btn-primary btn-sm" onClick={() => { setSelectedPatient(IPD_PATIENTS[0]); setShowWardRoundModal(true); }}>Log new round</button>
+            <span className="section-title" style={{ marginBottom: 0 }}>
+              {currentRole === 'doctor' ? 'My ward rounds today' : "Today's ward rounds"}
+            </span>
+            <button className="btn btn-primary btn-sm" onClick={() => { setSelectedPatient(visibleIPDPatients[0] || IPD_PATIENTS[0]); setShowWardRoundModal(true); }}>Log new round</button>
           </div>
           <div className="card">
             <div className="timeline">
@@ -298,7 +309,7 @@ export default function IPD() {
                 { time: '09:30', doctor: 'Dr. Ravi Shankar', patient: 'Sunita Rao (ICU Rm 301)', notes: 'CRITICAL — MRI scheduled for 14:00. Increased Mannitol to 100mL q6h. Neuro exam done. GCS 9/15, stable. Family briefed.' },
                 { time: '10:00', doctor: 'Dr. Sanjeev Kumar', patient: 'Arjun Patel (Rm 101)', notes: 'Post-op day 4. Wound clean. Starting passive physiotherapy today. Diet upgraded from liquid to soft. Target discharge day 7.' },
                 { time: '10:45', doctor: 'Dr. Pooja Singh', patient: 'Mohammed Irfan (Rm 201)', notes: 'Typhoid markers improving. Temp down to 99.2°F. Continue Cefixime. Target discharge 2-3 days if afebrile for 48h.' },
-              ].map((r, i) => (
+              ].filter(r => currentRole !== 'doctor' || r.doctor === MY_DOCTOR_NAME).map((r, i) => (
                 <div key={i} className="timeline-item">
                   <div className="timeline-time">{r.time} · {r.doctor}</div>
                   <div className="timeline-content"><strong>{r.patient}</strong></div>
@@ -313,7 +324,7 @@ export default function IPD() {
       {/* BILLING SUMMARY TAB */}
       {activeTab === 'billing-summary' && (
         <div>
-          {IPD_PATIENTS.map(p => (
+          {visibleIPDPatients.map(p => (
             <div key={p.id} className="card" style={{ marginBottom: '12px' }}>
               <div className="card-header">
                 <div>

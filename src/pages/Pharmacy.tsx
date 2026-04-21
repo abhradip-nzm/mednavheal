@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Pill, AlertTriangle, Plus, Search, ArrowRight, RefreshCw, Package, CheckCircle } from 'lucide-react';
-import { PATIENTS } from '../data/mockData';
+import { Pill, AlertTriangle, Plus, Search, ArrowRight, RefreshCw, Package, CheckCircle, ShoppingCart, Printer, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 const INIT_ORDERS = [
@@ -25,7 +24,11 @@ const INIT_INVENTORY = [
 
 export default function Pharmacy() {
   const { inventory, setInventory, showToast, currentRole } = useApp();
-  const canFulfill = currentRole === 'admin' || currentRole === 'pharmacist';
+  // Admin can VIEW everything but not perform operational fulfillment steps
+  const canView = currentRole === 'admin' || currentRole === 'pharmacist';
+  const canOperate = currentRole === 'pharmacist'; // only pharmacist packs, dispatches, marks collected
+  const canManageStock = currentRole === 'admin' || currentRole === 'pharmacist';
+
   const [activeTab, setActiveTab] = useState('orders');
   const [search, setSearch] = useState('');
   const [orders, setOrders] = useState(INIT_ORDERS);
@@ -34,6 +37,34 @@ export default function Pharmacy() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [newStock, setNewStock] = useState({ name: '', category: '', stock: '', unit: 'Tablets', reorderAt: '', expiry: '', batchNo: '', cost: '' });
   const inv = inventory.length > 2 ? inventory : INIT_INVENTORY;
+
+  // Walk-in sale state (pharmacist only)
+  const [walkInSearch, setWalkInSearch] = useState('');
+  const [walkInCart, setWalkInCart] = useState<{ id: string; name: string; qty: number; cost: number; unit: string }[]>([]);
+  const [walkInPatient, setWalkInPatient] = useState('');
+  const [walkInPayMode, setWalkInPayMode] = useState('Cash');
+  const [walkInBillDone, setWalkInBillDone] = useState(false);
+
+  const walkInTotal = walkInCart.reduce((s, i) => s + i.cost * i.qty, 0);
+
+  const addToCart = (med: typeof INIT_INVENTORY[0]) => {
+    setWalkInCart(c => {
+      const existing = c.find(x => x.id === med.id);
+      if (existing) return c.map(x => x.id === med.id ? { ...x, qty: x.qty + 1 } : x);
+      return [...c, { id: med.id, name: med.name, qty: 1, cost: med.cost, unit: med.unit }];
+    });
+    setWalkInSearch('');
+  };
+
+  const removeFromCart = (id: string) => setWalkInCart(c => c.filter(x => x.id !== id));
+
+  const handleWalkInBill = () => {
+    if (walkInCart.length === 0) { showToast('Add at least one item to the cart'); return; }
+    setWalkInBillDone(true);
+    showToast(`Walk-in sale complete. ₹${walkInTotal.toFixed(2)} collected via ${walkInPayMode}. Receipt printed.`);
+  };
+
+  const resetWalkIn = () => { setWalkInCart([]); setWalkInPatient(''); setWalkInBillDone(false); setWalkInSearch(''); };
 
   const lowStock = inv.filter(m => m.stock <= m.reorderAt);
   const nearExpiry = inv.filter(m => {
@@ -63,13 +94,13 @@ export default function Pharmacy() {
         <div>
           <h1 className="page-title">Pharmacy</h1>
           <p className="page-subtitle" style={{ marginBottom: 0 }}>
-            {canFulfill ? 'Order fulfillment, dispensing, and real-time inventory management' : 'Pharmacy orders — read-only view'}
+            {currentRole === 'pharmacist' ? 'Order fulfillment, walk-in sales, dispensing, and inventory management' : currentRole === 'admin' ? 'Pharmacy overview — view and manage stock (fulfillment done by pharmacist)' : 'Pharmacy orders — read-only view'}
           </p>
         </div>
         <div className="flex gap-sm">
-          {canFulfill && <button className="btn btn-secondary" onClick={() => showToast('Stock-take mode opened — scan or count all items')}><RefreshCw size={16} /> Stock-take</button>}
-          {canFulfill && <button className="btn btn-primary" onClick={() => setShowAddStock(true)}><Plus size={16} /> Add stock</button>}
-          {!canFulfill && <span className="status-badge info">View only</span>}
+          {canManageStock && <button className="btn btn-secondary" onClick={() => showToast('Stock-take mode opened — scan or count all items')}><RefreshCw size={16} /> Stock-take</button>}
+          {canManageStock && <button className="btn btn-primary" onClick={() => setShowAddStock(true)}><Plus size={16} /> Add stock</button>}
+          {!canView && <span className="status-badge info">View only</span>}
         </div>
       </div>
 
@@ -102,9 +133,15 @@ export default function Pharmacy() {
       )}
 
       <div className="tabs">
-        {['orders', 'inventory', 'dispensing-log', 'returns'].map(t => (
+        {[
+          'orders',
+          ...(canOperate ? ['walk-in-sale'] : []),
+          'inventory',
+          'dispensing-log',
+          'returns',
+        ].map(t => (
           <button key={t} className={`tab ${activeTab === t ? 'active' : ''}`} onClick={() => setActiveTab(t)}>
-            {t.replace('-', ' ').replace(/^\w/, c => c.toUpperCase())}
+            {t === 'walk-in-sale' ? 'Walk-in Sale' : t.replace('-', ' ').replace(/^\w/, c => c.toUpperCase())}
             {t === 'orders' && orders.filter(o => o.status === 'pending' || o.status === 'preparing').length > 0 &&
               <span style={{ marginLeft: '6px', background: 'var(--status-warning-dot)', color: 'white', borderRadius: '10px', padding: '1px 7px', fontSize: '11px' }}>{orders.filter(o => o.status === 'pending' || o.status === 'preparing').length}</span>}
           </button>
@@ -151,18 +188,19 @@ export default function Pharmacy() {
               )}
 
               <div className="flex gap-sm" style={{ flexWrap: 'wrap' }}>
-                {order.status === 'pending' && (
+                {/* Operational actions — pharmacist only, not admin */}
+                {canOperate && order.status === 'pending' && (
                   <>
                     <button className="btn btn-primary btn-sm" onClick={() => handleStatus(order.id, 'preparing')}><ArrowRight size={13} /> Start preparing</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedOrder(order); setShowSubstitution(true); }}>Request substitution</button>
                   </>
                 )}
-                {order.status === 'preparing' && (
+                {canOperate && order.status === 'preparing' && (
                   <button className="btn btn-primary btn-sm" onClick={() => handleStatus(order.id, order.type === 'IPD' ? 'dispatched' : 'ready')}>
                     <CheckCircle size={13} /> {order.type === 'IPD' ? 'Dispatch to ward' : 'Mark ready for pickup'}
                   </button>
                 )}
-                {order.status === 'ready' && (
+                {canOperate && order.status === 'ready' && (
                   <button className="btn btn-primary btn-sm" onClick={() => handleStatus(order.id, 'fulfilled')}>Mark collected & paid</button>
                 )}
                 {order.status === 'dispatched' && (
@@ -171,10 +209,172 @@ export default function Pharmacy() {
                 {order.status === 'fulfilled' && (
                   <span className="status-badge success"><CheckCircle size={11} /> Fulfilled · Inventory updated</span>
                 )}
+                {/* Admin view-only hint for pending orders */}
+                {!canOperate && (order.status === 'pending' || order.status === 'preparing') && (
+                  <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', padding: '4px 0', fontStyle: 'italic' }}>Pharmacist action required</span>
+                )}
               </div>
             </div>
           ))}
           {orders.length === 0 && <div className="card" style={{ gridColumn: '1/-1' }}><div className="empty-state"><Package /><p>No pending orders</p></div></div>}
+        </div>
+      )}
+
+      {activeTab === 'walk-in-sale' && (
+        <div className="grid grid-2" style={{ alignItems: 'start' }}>
+          {/* Left: search & add */}
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title"><ShoppingCart size={16} style={{ display: 'inline', marginRight: '6px' }} />Walk-in Sale</span>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Customer name (optional)</label>
+              <input className="form-input" placeholder="Walk-in customer name..." value={walkInPatient} onChange={e => setWalkInPatient(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Search medicine</label>
+              <div className="search-bar">
+                <Search size={16} />
+                <input placeholder="Type drug name..." value={walkInSearch} onChange={e => setWalkInSearch(e.target.value)} />
+              </div>
+              {walkInSearch && (
+                <div style={{ border: '1px solid var(--color-border)', borderRadius: '8px', marginTop: '4px', overflow: 'hidden', maxHeight: '200px', overflowY: 'auto' }}>
+                  {inv.filter(m => m.name.toLowerCase().includes(walkInSearch.toLowerCase()) && m.stock > 0).map(m => (
+                    <div key={m.id} onClick={() => addToCart(m)}
+                      style={{ padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                      onMouseEnter={e => (e.currentTarget as HTMLDivElement).style.background = 'var(--color-bg-page)'}
+                      onMouseLeave={e => (e.currentTarget as HTMLDivElement).style.background = 'white'}>
+                      <div>
+                        <div style={{ fontWeight: 500, fontSize: '13px' }}>{m.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{m.category} · {m.stock} {m.unit} in stock</div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--color-primary)' }}>₹{m.cost}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>per {m.unit.slice(0, -1).toLowerCase()}</div>
+                      </div>
+                    </div>
+                  ))}
+                  {inv.filter(m => m.name.toLowerCase().includes(walkInSearch.toLowerCase()) && m.stock > 0).length === 0 && (
+                    <div style={{ padding: '12px 14px', fontSize: '13px', color: 'var(--color-text-secondary)' }}>No in-stock items found</div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Cart */}
+            {walkInCart.length > 0 ? (
+              <div>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cart</div>
+                {walkInCart.map((item, i) => (
+                  <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', background: 'var(--color-bg-page)', borderRadius: '8px', marginBottom: '6px' }}>
+                    <Pill size={13} color="var(--color-primary)" style={{ flexShrink: 0 }} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '13px', fontWeight: 500 }}>{item.name}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>₹{item.cost} × {item.qty} = <strong>₹{(item.cost * item.qty).toFixed(2)}</strong></div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button style={{ width: '24px', height: '24px', borderRadius: '4px', border: '1px solid var(--color-border)', background: 'white', cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        onClick={() => setWalkInCart(c => c.map(x => x.id === item.id ? { ...x, qty: Math.max(1, x.qty - 1) } : x))}>−</button>
+                      <span style={{ fontSize: '13px', fontWeight: 600, minWidth: '20px', textAlign: 'center' }}>{item.qty}</span>
+                      <button style={{ width: '24px', height: '24px', borderRadius: '4px', border: '1px solid var(--color-border)', background: 'white', cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        onClick={() => setWalkInCart(c => c.map(x => x.id === item.id ? { ...x, qty: x.qty + 1 } : x))}>+</button>
+                      <button style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }} onClick={() => removeFromCart(item.id)}><Trash2 size={13} color="var(--status-danger-text)" /></button>
+                    </div>
+                  </div>
+                ))}
+                <div style={{ borderTop: '2px solid var(--color-border)', paddingTop: '10px', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <span style={{ fontSize: '14px', fontWeight: 700 }}>Total</span>
+                  <span style={{ fontSize: '18px', fontWeight: 800, color: 'var(--color-primary)' }}>₹{walkInTotal.toFixed(2)}</span>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Payment mode</label>
+                  <div className="flex gap-sm">
+                    {['Cash', 'Card', 'UPI'].map(m => (
+                      <button key={m} onClick={() => setWalkInPayMode(m)} className="btn btn-sm"
+                        style={{ background: walkInPayMode === m ? 'var(--color-primary)' : 'white', color: walkInPayMode === m ? 'white' : 'var(--color-primary)', border: `1px solid ${walkInPayMode === m ? 'var(--color-primary)' : 'var(--color-border)'}` }}>{m}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex gap-sm">
+                  <button className="btn btn-secondary" onClick={resetWalkIn}><RefreshCw size={14} /> Clear</button>
+                  <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleWalkInBill}>
+                    <Printer size={14} /> Generate bill · ₹{walkInTotal.toFixed(2)}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="empty-state" style={{ padding: '20px 0' }}>
+                <ShoppingCart size={32} />
+                <p style={{ fontSize: '13px' }}>Search and add medicines to the cart</p>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Bill preview / recent sales */}
+          <div>
+            {walkInBillDone ? (
+              <div className="card" style={{ borderLeft: '3px solid var(--color-primary)' }}>
+                <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+                  <CheckCircle size={36} color="var(--color-primary)" style={{ margin: '0 auto 8px', display: 'block' }} />
+                  <div style={{ fontSize: '16px', fontWeight: 700 }}>Sale Complete</div>
+                  <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>Receipt printed · Inventory updated</div>
+                </div>
+                <div style={{ background: 'var(--color-bg-page)', borderRadius: '8px', padding: '14px', fontSize: '13px', marginBottom: '12px' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>MedNavHeal Pharmacy</span>
+                    <span style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>Receipt</span>
+                  </div>
+                  <div style={{ color: 'var(--color-text-secondary)', marginBottom: '8px', fontSize: '12px' }}>
+                    {new Date().toLocaleString('en-IN')} · {walkInPayMode}
+                    {walkInPatient && <> · {walkInPatient}</>}
+                  </div>
+                  {walkInCart.map((item, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: '1px solid var(--color-border)' }}>
+                      <span>{item.name} × {item.qty}</span>
+                      <span style={{ fontWeight: 500 }}>₹{(item.cost * item.qty).toFixed(2)}</span>
+                    </div>
+                  ))}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '14px', paddingTop: '8px', marginTop: '4px' }}>
+                    <span>Total</span>
+                    <span>₹{walkInTotal.toFixed(2)}</span>
+                  </div>
+                </div>
+                <button className="btn btn-primary" style={{ width: '100%' }} onClick={resetWalkIn}><Plus size={14} /> New sale</button>
+              </div>
+            ) : (
+              <div className="card">
+                <div className="card-header"><span className="card-title">Recent walk-in sales today</span></div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Time</th><th>Customer</th><th>Items</th><th>Total</th><th>Mode</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td style={{ color: 'var(--color-text-secondary)' }}>11:20</td>
+                        <td>Walk-in — Ravi Joshi</td>
+                        <td>Amoxicillin 500mg × 21</td>
+                        <td style={{ fontWeight: 600 }}>₹378</td>
+                        <td><span className="status-badge neutral">Cash</span></td>
+                      </tr>
+                      <tr>
+                        <td style={{ color: 'var(--color-text-secondary)' }}>10:05</td>
+                        <td>Sita Devi</td>
+                        <td>Metformin 500mg × 30, Omeprazole × 14</td>
+                        <td style={{ fontWeight: 600 }}>₹135</td>
+                        <td><span className="status-badge neutral">UPI</span></td>
+                      </tr>
+                      <tr>
+                        <td style={{ color: 'var(--color-text-secondary)' }}>09:10</td>
+                        <td>Walk-in</td>
+                        <td>Paracetamol 500mg × 10</td>
+                        <td style={{ fontWeight: 600 }}>₹10</td>
+                        <td><span className="status-badge neutral">Cash</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -187,7 +387,6 @@ export default function Pharmacy() {
             </div>
             <div className="flex gap-sm">
               <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', alignSelf: 'center' }}>{inv.length} items</span>
-              <button className="btn btn-primary btn-sm" onClick={() => setShowAddStock(true)}><Plus size={14} /> Add stock</button>
             </div>
           </div>
           <div className="card">

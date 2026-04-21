@@ -122,12 +122,23 @@ export default function OPD() {
     setRx({ diagnosis: '', chiefComplaint: '', notes: '', drugs: [{ name: '', dose: '', freq: '', days: '7', notes: '' }], labTests: [], referTo: '' });
   };
 
-  const doctorsWithQueue = DOCTORS.map(d => ({
+  // Doctor sees only their own queue; all other roles see the full queue
+  const MY_DOCTOR_NAME = 'Dr. Meera Iyer'; // logged-in doctor from CREDENTIALS
+  const visibleDoctors = currentRole === 'doctor'
+    ? DOCTORS.filter(d => d.name === MY_DOCTOR_NAME)
+    : DOCTORS;
+
+  const doctorsWithQueue = visibleDoctors.map(d => ({
     ...d,
     queueItems: opdQueue.filter(t => t.doctor === d.name),
     current: opdQueue.find(t => t.doctor === d.name && t.status === 'current'),
     waitingCount: opdQueue.filter(t => t.doctor === d.name && t.status === 'waiting').length,
   }));
+
+  // Doctor's patients: only patients in their own queue
+  const visiblePatients = currentRole === 'doctor'
+    ? filteredPatients.filter(p => opdQueue.some(t => t.patient === p.name && t.doctor === MY_DOCTOR_NAME))
+    : filteredPatients;
 
   return (
     <div>
@@ -255,10 +266,18 @@ export default function OPD() {
       {activeTab === 'consultation' && (
         <div>
           <div className="info-strip">Active consultation rooms — click "Open consultation" to record diagnosis, prescription, and orders.</div>
-          {opdQueue.filter(t => t.status === 'current').length === 0 && (
-            <div className="card"><div className="empty-state"><User size={40} /><p>No active consultations right now</p></div></div>
-          )}
-          {opdQueue.filter(t => t.status === 'current').map(t => {
+          {(() => {
+            const consultQueue = currentRole === 'doctor'
+              ? opdQueue.filter(t => t.status === 'current' && t.doctor === MY_DOCTOR_NAME)
+              : opdQueue.filter(t => t.status === 'current');
+            return consultQueue.length === 0
+              ? <div className="card"><div className="empty-state"><User size={40} /><p>No active consultations right now</p></div></div>
+              : null;
+          })()}
+          {(currentRole === 'doctor'
+            ? opdQueue.filter(t => t.status === 'current' && t.doctor === MY_DOCTOR_NAME)
+            : opdQueue.filter(t => t.status === 'current')
+          ).map(t => {
             const patient = PATIENTS.find(p => p.name === t.patient) || PATIENTS[0];
             return (
               <div key={t.token} className="card" style={{ marginBottom: '12px', borderLeft: '3px solid var(--color-primary)' }}>
@@ -287,14 +306,16 @@ export default function OPD() {
               <Search size={16} />
               <input placeholder="Search by name, phone, ID..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
             </div>
-            <button className="btn btn-primary btn-sm" onClick={() => setShowRegModal(true)}><Plus size={14} /> Register new patient</button>
           </div>
+          {currentRole === 'doctor' && (
+            <div className="info-strip" style={{ marginBottom: '12px' }}>Showing your patients only — {visiblePatients.length} patient{visiblePatients.length !== 1 ? 's' : ''} in your queue today.</div>
+          )}
           <div className="card">
             <div className="table-wrap">
               <table>
                 <thead><tr><th>Patient ID</th><th>Name</th><th>Age/Gender</th><th>Phone</th><th>Blood</th><th>Insurance</th><th>Last visit</th><th>Action</th></tr></thead>
                 <tbody>
-                  {filteredPatients.map(p => (
+                  {visiblePatients.map(p => (
                     <tr key={p.id}>
                       <td style={{ color: 'var(--color-text-secondary)', fontFamily: 'monospace', fontSize: '12px' }}>{p.id}</td>
                       <td style={{ fontWeight: 500 }}>{p.name}</td>

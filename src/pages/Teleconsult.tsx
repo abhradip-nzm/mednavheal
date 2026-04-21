@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 export default function Teleconsult() {
   const { showToast, currentRole } = useApp();
   const canBook = currentRole === 'admin' || currentRole === 'front-desk' || currentRole === 'doctor';
+  const canJoinCall = currentRole === 'doctor'; // Only the treating doctor joins the call; admin manages bookings, not calls
   const [activeTab, setActiveTab] = useState('upcoming');
   const [showBookModal, setShowBookModal] = useState(false);
   const [showConsultModal, setShowConsultModal] = useState(false);
@@ -76,9 +77,15 @@ export default function Teleconsult() {
                 </div>
               </div>
               <div className="flex gap-sm">
-                <button className="btn btn-primary btn-sm" onClick={() => { setSelectedConsult(tc); setShowConsultModal(true); }}>
-                  <Video size={14} /> Join call
-                </button>
+                {canJoinCall ? (
+                  <button className="btn btn-primary btn-sm" onClick={() => { setSelectedConsult(tc); setShowConsultModal(true); }}>
+                    <Video size={14} /> Join call
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', padding: '4px 0', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Video size={12} /> Doctor joins the call
+                  </span>
+                )}
                 <button className="btn btn-secondary btn-sm" onClick={() => showToast('Reminder sent to patient')}>Send reminder</button>
               </div>
             </div>
